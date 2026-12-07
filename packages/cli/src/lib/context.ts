@@ -202,7 +202,8 @@ async function resolveZoneValue(
 }
 
 /**
- * Get the Worker name. Called by generated commands under `cf workers *`.
+ * Get the Worker name. Called by generated commands under `cf workers *` and
+ * `cf previews *`.
  *
  * Priority:
  *   1. --worker flag (yargs also aliases `--script-name` / `--worker-id`)

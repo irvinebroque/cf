@@ -17,6 +17,7 @@ import { resolveBuildOutputAuth } from "../../lib/build-output-auth.js";
 import { withBuildOutputDotEnv } from "../../lib/build-output-dotenv.js";
 import { BuildOutputConfigError } from "../../lib/build-output-error.js";
 import {
+	applyCFOutputFileEnv,
 	applyCIWorkerNameOverride,
 	buildOutputWorkerOption,
 	parseWorkerConfig,
@@ -67,10 +68,14 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 
 type PreviewDeployArgs = InferArgs<typeof builder>;
 
-export function createPreviewDeployOutput(result: PreviewResult) {
+export function createPreviewDeployOutput(
+	result: PreviewResult,
+	workerName: string | null = null
+) {
 	return {
 		type: "preview",
 		version: 1,
+		worker_name: workerName,
 		preview_id: result.preview.id,
 		preview_name: result.preview.name,
 		preview_slug: result.preview.slug,
@@ -80,9 +85,14 @@ export function createPreviewDeployOutput(result: PreviewResult) {
 	} as const;
 }
 
-export async function runPreviewDeploy(
+interface ExecutedPreviewDeploy {
+	result: PreviewResult;
+	workerName: string | null;
+}
+
+async function executePreviewDeploy(
 	argv: PreviewDeployArgs
-): Promise<PreviewResult> {
+): Promise<ExecutedPreviewDeploy> {
 	const explicitPreviewName = argv["preview-name"];
 	const previewName = explicitPreviewName ?? getBranchName();
 	// deploy-helpers checks Workers CI, GitHub, and GitLab before falling back to Git.
@@ -109,11 +119,18 @@ export async function runPreviewDeploy(
 	);
 }
 
+export async function runPreviewDeploy(
+	argv: PreviewDeployArgs
+): Promise<PreviewResult> {
+	const { result } = await executePreviewDeploy(argv);
+	return result;
+}
+
 async function deployPreviewBuildOutput(
 	argv: PreviewDeployArgs,
 	previewName: string,
 	output: BuildOutput
-): Promise<PreviewResult> {
+): Promise<ExecutedPreviewDeploy> {
 	assertPreviewBuildOutputRootConfig(output.rootConfig);
 	validateBuildOutputMode(argv.mode, output.rootConfig.buildContext.mode);
 	const { complianceRegion } = resolveBuildOutputSettings(
@@ -217,11 +234,14 @@ async function deployPreviewBuildOutput(
 			},
 		}
 	);
-	writeOutput({
-		...createPreviewDeployOutput(result),
-		worker_name: builtConfig.name ?? null,
-	});
-	return result;
+	const workerName = builtConfig.name ?? null;
+	const restoreOutputFileEnv = applyCFOutputFileEnv();
+	try {
+		writeOutput(createPreviewDeployOutput(result, workerName));
+	} finally {
+		restoreOutputFileEnv();
+	}
+	return { result, workerName };
 }
 
 const command: CommandModule<CommonYargsOptions, PreviewDeployArgs> = {
@@ -232,8 +252,10 @@ const command: CommandModule<CommonYargsOptions, PreviewDeployArgs> = {
 		if (argv.local) {
 			throw new Error("--local is not supported by cf previews deploy.");
 		}
-		const result = await runPreviewDeploy(argv);
-		formatOutput(createPreviewDeployOutput(result), { quiet: argv.quiet });
+		const { result, workerName } = await executePreviewDeploy(argv);
+		formatOutput(createPreviewDeployOutput(result, workerName), {
+			quiet: argv.quiet,
+		});
 	},
 };
 

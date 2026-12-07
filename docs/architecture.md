@@ -410,7 +410,7 @@ guard together when the pinned OpenAPI supplies the fix.
 Normal cf startup and generated API commands read only `accountId` and
 `complianceRegion` from the default export in `cloudflare.config.ts`, with one
 bounded API exception: when a target Worker is omitted, API-backed `cf workers`
-commands use `worker.name` from the nearest config, evaluated with `--mode`.
+and `cf previews` commands use `worker.name` from the nearest config, evaluated with `--mode`.
 `context.ts` / `project-settings.ts` implement this fallback through the existing
 generator Worker-name helper. The shared loader validates the config on this
 path and surfaces load or validation failures. An explicit positional Worker or
@@ -487,7 +487,7 @@ What cf DOES read:
 - **Account settings from `cloudflare.config.ts`'s default export** for project
   account and compliance-region defaults.
 - **`worker.name` from `cloudflare.config.ts`** for API-backed `cf workers`
-  commands when the target Worker is omitted. This lookup uses the shared
+  and `cf previews` commands when the target Worker is omitted. This lookup uses the shared
   config loader and validates the config, including Worker and Container
   definitions, with the current `--mode`.
 - **The Worker definition from `cloudflare.config.ts`** when running

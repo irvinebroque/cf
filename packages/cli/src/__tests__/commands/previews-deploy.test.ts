@@ -87,6 +87,7 @@ vi.mock("../../lib/deploy-input.js", () => ({
 vi.mock("../../lib/build-output.js", async (importOriginal) => {
 	const actual = await importOriginal<typeof BuildOutputModule>();
 	return {
+		applyCFOutputFileEnv: actual.applyCFOutputFileEnv,
 		applyCIWorkerNameOverride: actual.applyCIWorkerNameOverride,
 		buildOutputWorkerOption: actual.buildOutputWorkerOption,
 		parseWorkerConfig: mocks.parseWorkerConfig,
@@ -139,6 +140,8 @@ describe("cf previews deploy", () => {
 	afterEach(() => clearOutputFilePath());
 	beforeEach(() => {
 		clearOutputFilePath();
+		vi.stubEnv("CF_OUTPUT_FILE_DIRECTORY", undefined);
+		vi.stubEnv("CF_OUTPUT_FILE_PATH", undefined);
 		vi.stubEnv("WRANGLER_OUTPUT_FILE_DIRECTORY", undefined);
 		vi.stubEnv("WRANGLER_OUTPUT_FILE_PATH", undefined);
 		vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", undefined);
@@ -764,8 +767,7 @@ describe("cf previews deploy", () => {
 					readFileSync(resolve(directory, filename), "utf8")
 				);
 				expect(entry).toEqual({
-					...createPreviewDeployOutput(previewResult),
-					worker_name: workerName,
+					...createPreviewDeployOutput(previewResult, workerName),
 					timestamp: expect.any(String),
 				});
 				expect(new Date(entry.timestamp).toISOString()).toBe(entry.timestamp);
@@ -773,7 +775,7 @@ describe("cf previews deploy", () => {
 					expect(std.out).toBe("");
 				} else {
 					expect(JSON.parse(std.out)).toEqual(
-						createPreviewDeployOutput(previewResult)
+						createPreviewDeployOutput(previewResult, workerName)
 					);
 				}
 			}
@@ -802,12 +804,48 @@ describe("cf previews deploy", () => {
 			expect(entries[0]).toEqual({ existing: true });
 			for (const entry of entries.slice(1)) {
 				expect(entry).toEqual({
-					...createPreviewDeployOutput(previewResult),
-					worker_name: "preview-worker",
+					...createPreviewDeployOutput(previewResult, "preview-worker"),
 					timestamp: expect.any(String),
 				});
 			}
 			expect(existsSync(ignoredDirectory)).toBe(false);
+		});
+
+		it("honors CF_OUTPUT_FILE_PATH in preference to WRANGLER_OUTPUT_FILE_PATH and restores env", async () => {
+			const cfFile = resolve("cf-output", "entries.jsonl");
+			const wranglerFile = resolve("wrangler-output", "entries.jsonl");
+			vi.stubEnv("CF_OUTPUT_FILE_PATH", cfFile);
+			vi.stubEnv("WRANGLER_OUTPUT_FILE_PATH", wranglerFile);
+
+			await runPreviewDeploy({
+				"preview-name": "feature",
+				prebuilt: true,
+			} as Parameters<typeof runPreviewDeploy>[0]);
+
+			expect(process.env.WRANGLER_OUTPUT_FILE_PATH).toBe(wranglerFile);
+			expect(existsSync(wranglerFile)).toBe(false);
+			const entry = JSON.parse(readFileSync(cfFile, "utf8").trim());
+			expect(entry).toEqual({
+				...createPreviewDeployOutput(previewResult, "preview-worker"),
+				timestamp: expect.any(String),
+			});
+		});
+
+		it("honors CF_OUTPUT_FILE_DIRECTORY in preference to WRANGLER_OUTPUT_FILE_PATH", async () => {
+			const cfDirectory = resolve("cf-output-dir");
+			const wranglerFile = resolve("wrangler-output", "entries.jsonl");
+			vi.stubEnv("CF_OUTPUT_FILE_DIRECTORY", cfDirectory);
+			vi.stubEnv("WRANGLER_OUTPUT_FILE_PATH", wranglerFile);
+
+			await runPreviewDeploy({
+				"preview-name": "feature",
+				prebuilt: true,
+			} as Parameters<typeof runPreviewDeploy>[0]);
+
+			expect(process.env.WRANGLER_OUTPUT_FILE_PATH).toBe(wranglerFile);
+			expect(existsSync(wranglerFile)).toBe(false);
+			const files = readdirSync(cfDirectory);
+			expect(files).toHaveLength(1);
 		});
 
 		it("does not create an output file when neither output variable is set", async () => {
@@ -879,9 +917,10 @@ describe("cf previews deploy", () => {
 	});
 
 	it("returns the Preview deployment as JSON", () => {
-		expect(createPreviewDeployOutput(previewResult)).toEqual({
+		expect(createPreviewDeployOutput(previewResult, "preview-worker")).toEqual({
 			type: "preview",
 			version: 1,
+			worker_name: "preview-worker",
 			preview_id: "preview-id",
 			preview_name: "feature",
 			preview_slug: "feature",
@@ -889,6 +928,7 @@ describe("cf previews deploy", () => {
 			deployment_id: "deployment-id",
 			deployment_urls: ["https://deployment.example.workers.dev"],
 		});
+		expect(createPreviewDeployOutput(previewResult).worker_name).toBeNull();
 	});
 
 	it.each([undefined, "HEAD"])(

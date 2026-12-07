@@ -15,6 +15,7 @@ import {
 } from "vite-plus/test";
 import {
 	BuildOutputConfigError,
+	applyCFOutputFileEnv,
 	applyCIWorkerNameOverride,
 	parseWorkerConfig,
 	resolveBuildOutputSettings,
@@ -432,6 +433,61 @@ describe("build output", () => {
 					expect(warn).not.toHaveBeenCalled();
 				}
 			);
+		});
+
+		describe("CF_OUTPUT_FILE_PATH / CF_OUTPUT_FILE_DIRECTORY", () => {
+			beforeEach(() => {
+				vi.stubEnv("CF_OUTPUT_FILE_PATH", undefined);
+				vi.stubEnv("CF_OUTPUT_FILE_DIRECTORY", undefined);
+				vi.stubEnv("WRANGLER_OUTPUT_FILE_PATH", undefined);
+				vi.stubEnv("WRANGLER_OUTPUT_FILE_DIRECTORY", undefined);
+			});
+
+			it("maps CF_OUTPUT_FILE_PATH to WRANGLER_OUTPUT_FILE_PATH and restores prior values", () => {
+				vi.stubEnv("CF_OUTPUT_FILE_PATH", "/tmp/cf.jsonl");
+				vi.stubEnv("WRANGLER_OUTPUT_FILE_PATH", "/tmp/wrangler.jsonl");
+				vi.stubEnv("WRANGLER_OUTPUT_FILE_DIRECTORY", "/tmp/wrangler-dir");
+
+				const restore = applyCFOutputFileEnv();
+				expect(process.env.WRANGLER_OUTPUT_FILE_PATH).toBe("/tmp/cf.jsonl");
+				expect(process.env.WRANGLER_OUTPUT_FILE_DIRECTORY).toBeUndefined();
+
+				restore();
+				expect(process.env.WRANGLER_OUTPUT_FILE_PATH).toBe(
+					"/tmp/wrangler.jsonl"
+				);
+				expect(process.env.WRANGLER_OUTPUT_FILE_DIRECTORY).toBe(
+					"/tmp/wrangler-dir"
+				);
+			});
+
+			it("maps CF_OUTPUT_FILE_DIRECTORY and clears WRANGLER_OUTPUT_FILE_PATH until restored", () => {
+				vi.stubEnv("CF_OUTPUT_FILE_DIRECTORY", "/tmp/cf-dir");
+				vi.stubEnv("WRANGLER_OUTPUT_FILE_PATH", "/tmp/wrangler.jsonl");
+
+				const restore = applyCFOutputFileEnv();
+				expect(process.env.WRANGLER_OUTPUT_FILE_DIRECTORY).toBe("/tmp/cf-dir");
+				expect(process.env.WRANGLER_OUTPUT_FILE_PATH).toBeUndefined();
+
+				restore();
+				expect(process.env.WRANGLER_OUTPUT_FILE_DIRECTORY).toBeUndefined();
+				expect(process.env.WRANGLER_OUTPUT_FILE_PATH).toBe(
+					"/tmp/wrangler.jsonl"
+				);
+			});
+
+			it("leaves Wrangler env variables untouched when no CF output variable is set", () => {
+				vi.stubEnv("WRANGLER_OUTPUT_FILE_PATH", "/tmp/wrangler.jsonl");
+
+				const restore = applyCFOutputFileEnv();
+				expect(process.env.WRANGLER_OUTPUT_FILE_PATH).toBe(
+					"/tmp/wrangler.jsonl"
+				);
+				restore();
+				expect(process.env.WRANGLER_OUTPUT_FILE_PATH).toBe(
+					"/tmp/wrangler.jsonl"
+				);
+			});
 		});
 
 		it("rejects a name shared by more than one Worker", async () => {

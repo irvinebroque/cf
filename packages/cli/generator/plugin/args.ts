@@ -506,7 +506,7 @@ export function derive(
 	if (method.hasArgs) {
 		throw new GenerateError(`Method provided explicit CLI args: ${op.path}`);
 	}
-	const workers = resource === "workers";
+	const workers = resource === "workers" || resource === "previews";
 	const overrides: Overrides = method.params ?? {};
 	const hasFileUpload = op.requestContentTypes.some(
 		(c) => c !== "application/json"

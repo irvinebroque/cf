@@ -197,6 +197,77 @@ describe("cf workers identifiers", () => {
 		}
 	);
 
+	it.each(flags)(
+		"previews delete sends %s with the preview positional",
+		async (flag) => {
+			const request = vi.fn(() =>
+				HttpResponse.json({ success: true, result: null })
+			);
+			server.use(
+				http.delete(
+					`${ACCOUNT}/workers/workers/my-worker/previews/pr-42`,
+					request
+				)
+			);
+			await runCf(
+				["previews", "delete", "pr-42", flag, "my-worker", "--force"],
+				ENV
+			);
+			expect(request).toHaveBeenCalledOnce();
+		}
+	);
+
+	it("previews delete resolves Worker from cloudflare.config.ts when --worker is omitted", async () => {
+		const { writeFileSync } = await import("node:fs");
+		writeFileSync(
+			"cloudflare.config.ts",
+			'export default { worker: { name: "config-worker", compatibilityDate: "2026-01-01" } };\n'
+		);
+		const request = vi.fn(() =>
+			HttpResponse.json({ success: true, result: null })
+		);
+		server.use(
+			http.delete(
+				`${ACCOUNT}/workers/workers/config-worker/previews/pr-42`,
+				request
+			)
+		);
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+		await runCf(["previews", "delete", "pr-42", "--force"], ENV);
+
+		expect(request).toHaveBeenCalledOnce();
+		expect(
+			errorSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("\n")
+		).toContain("Using Worker: config-worker (from cloudflare.config.ts)");
+	});
+
+	it.each([false, true])(
+		"previews delete requires a Worker before confirmation or preview (dry run: %s)",
+		async (dryRun) => {
+			await expect(
+				runCf(
+					["previews", "delete", "pr-42", ...(dryRun ? ["--dry-run"] : [])],
+					ENV
+				)
+			).rejects.toThrow("--worker <name>");
+			expect(logSpy).not.toHaveBeenCalled();
+		}
+	);
+
+	it("previews delete previews encoded Worker and Preview names in --dry-run", async () => {
+		await runCf(
+			["previews", "delete", "feat/demo", "--worker", "my/worker", "--dry-run"],
+			ENV
+		);
+		const output = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+		expect(output).toMatchObject({
+			command: "cf previews delete",
+			url: "https://api.cloudflare.com/client/v4/accounts/test-account/workers/workers/my%2Fworker/previews/feat%2Fdemo",
+			pathParams: { worker: "my/worker", name: "feat/demo" },
+		});
+	});
+
 	it("uses --worker throughout the secret, version, and deployment sequence", async () => {
 		const secret = vi.fn(() =>
 			HttpResponse.json({ success: true, result: {} })
@@ -278,5 +349,15 @@ describe("cf workers identifiers", () => {
 			(entry) => entry.command === "cf workers get"
 		);
 		expect(get?.arguments).toMatchObject([{ name: "worker", required: false }]);
+		const previewDelete = metadata.commands.find(
+			(entry) => entry.command === "cf previews delete"
+		);
+		expect(previewDelete?.options).toContainEqual(
+			expect.objectContaining({
+				name: "worker",
+				required: true,
+				alias: ["script-name", "worker-id"],
+			})
+		);
 	});
 });
