@@ -1,6 +1,9 @@
 import path from "node:path";
 import { convertToWranglerConfig } from "@cloudflare/config";
-import { normalizeAndValidateConfig } from "@cloudflare/workers-utils";
+import {
+	clearOutputFilePath,
+	normalizeAndValidateConfig,
+} from "@cloudflare/workers-utils";
 import { toApiComplianceRegion } from "@cloudflare/workers-utils/compliance";
 import { BuildOutputConfigError } from "./build-output-error.js";
 import { getComplianceRegionFromEnv } from "./context.js";
@@ -226,6 +229,46 @@ export function applyCIMatchWorkerTag(): () => void {
 		} else {
 			process.env.WRANGLER_CI_MATCH_TAG = previous;
 		}
+	};
+}
+
+/**
+ * Pass `CF_OUTPUT_FILE_PATH` / `CF_OUTPUT_FILE_DIRECTORY` to workers-utils,
+ * which reads Wrangler's `WRANGLER_OUTPUT_FILE_PATH` and
+ * `WRANGLER_OUTPUT_FILE_DIRECTORY`. Returns a callback that restores the
+ * previous values and clears the cached output path.
+ */
+export function applyCFOutputFileEnv(): () => void {
+	const cfPath = process.env.CF_OUTPUT_FILE_PATH;
+	const cfDir = process.env.CF_OUTPUT_FILE_DIRECTORY;
+	if (!cfPath && !cfDir) {
+		return () => {};
+	}
+	const previousPath = process.env.WRANGLER_OUTPUT_FILE_PATH;
+	const previousDir = process.env.WRANGLER_OUTPUT_FILE_DIRECTORY;
+	if (cfPath) {
+		process.env.WRANGLER_OUTPUT_FILE_PATH = cfPath;
+	} else {
+		delete process.env.WRANGLER_OUTPUT_FILE_PATH;
+	}
+	if (cfDir) {
+		process.env.WRANGLER_OUTPUT_FILE_DIRECTORY = cfDir;
+	} else {
+		delete process.env.WRANGLER_OUTPUT_FILE_DIRECTORY;
+	}
+	clearOutputFilePath();
+	return () => {
+		if (previousPath === undefined) {
+			delete process.env.WRANGLER_OUTPUT_FILE_PATH;
+		} else {
+			process.env.WRANGLER_OUTPUT_FILE_PATH = previousPath;
+		}
+		if (previousDir === undefined) {
+			delete process.env.WRANGLER_OUTPUT_FILE_DIRECTORY;
+		} else {
+			process.env.WRANGLER_OUTPUT_FILE_DIRECTORY = previousDir;
+		}
+		clearOutputFilePath();
 	};
 }
 

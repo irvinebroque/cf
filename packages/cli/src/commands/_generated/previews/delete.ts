@@ -8,6 +8,7 @@ import type { Argv, CommandModule } from "yargs";
 import {
 	createCommandClient,
 	getAccountId,
+	getWorkerName,
 	requestApi,
 	resolveAccountIdSilent,
 } from "#lib/auth.js";
@@ -29,8 +30,8 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 		})
 		.option("worker", {
 			type: "string",
+			alias: ["script-name", "worker-id"],
 			description: "Identifier for the Worker, which can be ID or name.",
-			demandOption: true,
 		})
 		.option("delete-with-references", {
 			type: "boolean",
@@ -67,6 +68,12 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 			},
 			argv as Record<string, unknown>,
 			async () => {
+				const scriptName = await getWorkerName({
+					scriptName: argv["worker"],
+					quiet: argv["quiet"] as boolean | undefined,
+				});
+				argv["worker"] = scriptName;
+
 				const queryParams: Record<string, unknown> = {
 					force: argv["delete-with-references"],
 				};
@@ -77,7 +84,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 						local: argv.local,
 						persistTo: argv["persist-to"],
 						method: "DELETE",
-						url: `https://api.cloudflare.com/client/v4/accounts/${__cfDryRunAccountId ?? "<account-id>"}/workers/workers/${argv["worker"] == null ? "<worker>" : encodeURIComponent(String(argv["worker"]))}/previews/${argv["name"] == null ? "<name>" : encodeURIComponent(String(argv["name"]))}`,
+						url: `https://api.cloudflare.com/client/v4/accounts/${__cfDryRunAccountId ?? "<account-id>"}/workers/workers/${encodeURIComponent(scriptName)}/previews/${argv["name"] == null ? "<name>" : encodeURIComponent(String(argv["name"]))}`,
 						pathParams: {
 							worker: String(argv["worker"] ?? ""),
 							name: String(argv["name"] ?? ""),
@@ -94,7 +101,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 				if (
 					!(await confirmDelete({
 						force: Boolean(argv.force),
-						message: `This operation permanently deletes the Preview.`,
+						message: `This operation permanently deletes the Preview. Worker: ${scriptName}.`,
 					}))
 				) {
 					return;
@@ -104,7 +111,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 					requestApi<unknown>(
 						client,
 						"DELETE",
-						`/accounts/${accountId}/workers/workers/${encodeURIComponent(String(argv["worker"]))}/previews/${encodeURIComponent(String(argv["name"]))}`,
+						`/accounts/${accountId}/workers/workers/${encodeURIComponent(scriptName)}/previews/${encodeURIComponent(String(argv["name"]))}`,
 						{ query: queryParams }
 					)
 				);

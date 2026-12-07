@@ -9,10 +9,11 @@ describe("non-interactive destructive confirmation", () => {
 	afterEach(() => vi.restoreAllMocks());
 
 	it.each([
-		["delete"],
-		["secrets", "delete", "API_KEY"],
-		["versions", "delete", "version-id"],
-		["deployments", "delete", "deployment-id"],
+		["workers", "delete"],
+		["workers", "secrets", "delete", "API_KEY"],
+		["workers", "versions", "delete", "version-id"],
+		["workers", "deployments", "delete", "deployment-id"],
+		["previews", "delete", "pr-42"],
 	])(
 		"names the configured Worker in a quiet delete confirmation: %j",
 		async (...args) => {
@@ -28,14 +29,11 @@ describe("non-interactive destructive confirmation", () => {
 				.mockImplementation(() => true);
 			const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
 
-			const result = await runCf(
-				["workers", ...args, "--quiet", "--mode", "staging"],
-				{
-					CLOUDFLARE_API_TOKEN: "test-token",
-					CLOUDFLARE_ACCOUNT_ID: "test-account",
-					DO_NOT_TRACK: "1",
-				}
-			);
+			const result = await runCf([...args, "--quiet", "--mode", "staging"], {
+				CLOUDFLARE_API_TOKEN: "test-token",
+				CLOUDFLARE_ACCOUNT_ID: "test-account",
+				DO_NOT_TRACK: "1",
+			});
 
 			expect(result.exitCode).toBe(1);
 			expect(fetch).not.toHaveBeenCalled();

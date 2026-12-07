@@ -11,6 +11,7 @@ import { getCloudflareApiBaseUrl } from "@cloudflare/workers-utils";
 import { resolveBuildOutputAuth } from "../../lib/build-output-auth.js";
 import { withBuildOutputDotEnv } from "../../lib/build-output-dotenv.js";
 import {
+	applyCFOutputFileEnv,
 	applyCIMatchWorkerTag,
 	applyCIWorkerNameOverride,
 	buildOutputWorkerOption,
@@ -208,6 +209,7 @@ async function uploadBuildOutput(
 	let uploadAborted = false;
 	const previousExitCode = process.exitCode;
 	const restoreCIMatchTag = applyCIMatchWorkerTag();
+	const restoreOutputFileEnv = applyCFOutputFileEnv();
 	try {
 		// deploy-helpers signals strict aborts through exitCode; isolate this call.
 		process.exitCode = undefined;
@@ -301,6 +303,7 @@ async function uploadBuildOutput(
 			versionId === null && process.exitCode === 1 && !argv["dry-run"];
 	} finally {
 		process.exitCode ??= previousExitCode;
+		restoreOutputFileEnv();
 		restoreCIMatchTag();
 	}
 	if (uploadAborted) {

@@ -224,7 +224,35 @@ describe("deriveArgsFromOp path params", () => {
 		expect(options(d)).toEqual(d.args);
 	});
 
-	it("leaves Worker identifiers outside the Workers root unchanged", () => {
+	it("normalizes Worker identifiers for top-level previews commands", () => {
+		const d = derived(
+			method(undefined, "delete"),
+			"previews",
+			pathOperation(
+				"/accounts/{account_id}/workers/workers/{worker_id}/previews/{preview_id}",
+				[
+					["worker_id", "worker"],
+					["preview_id", "name"],
+				]
+			)
+		);
+		expect(d.args).toMatchObject([
+			{
+				name: "worker",
+				isWorkerName: true,
+				positional: false,
+				origin: { in: "path", name: "worker_id" },
+			},
+			{
+				name: "name",
+				isWorkerName: false,
+				positional: true,
+				origin: { in: "path", name: "preview_id" },
+			},
+		]);
+	});
+
+	it("leaves Worker identifiers outside the Workers and Previews roots unchanged", () => {
 		const d = derived(
 			method(undefined, "get"),
 			"example",
