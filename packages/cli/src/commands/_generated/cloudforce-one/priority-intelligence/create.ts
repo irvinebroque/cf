@@ -66,6 +66,15 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 			array: true,
 			description: "The definition.criterion_selections.remove field",
 		})
+		.option("definition-event-source", {
+			type: "string",
+			description:
+				"The event datasets the PIR searches: `operational` (the default) or `analytics`. Its event query only fits datasets of this kind. Required when replacing the definition of an `analytics` PIR.",
+			choices: ["operational", "analytics"],
+		})
+		.coerce("definition-event-source", (value) =>
+			resolveFileToken(value, "definition-event-source", "text")
+		)
 		.option("definition-mode", {
 			type: "string",
 			description: "The definition.mode field",
@@ -486,6 +495,7 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 				"definition-additional-criteria",
 				"definition-criterion-selections-add",
 				"definition-criterion-selections-remove",
+				"definition-event-source",
 				"definition-mode",
 				"definition-question-mode",
 				"definition-question-value",
@@ -674,6 +684,7 @@ const bodyUnions: Parameters<typeof validateBodyUnions>[1] = [
 							required: [],
 							additionalProperties: false,
 						},
+						event_source: { enum: ["operational", "analytics"] },
 						mode: { enum: ["managed"] },
 						question: {
 							anyOf: [
@@ -1050,6 +1061,7 @@ const bodyUnions: Parameters<typeof validateBodyUnions>[1] = [
 				schema: {
 					type: "object",
 					properties: {
+						event_source: { enum: ["operational", "analytics"] },
 						mode: { enum: ["custom"] },
 						question: { type: "string" },
 						relevance_criteria: {
@@ -1419,6 +1431,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 				classification: {
 					safeFlags: [
 						"dataset-scope-type",
+						"definition-event-source",
 						"definition-mode",
 						"definition-question-mode",
 						"definition-selections-actor-types-mode",
@@ -1478,6 +1491,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 													remove:
 														argv["definition-criterion-selections-remove"],
 												},
+												event_source: argv["definition-event-source"],
 												mode: argv["definition-mode"],
 												question: {
 													mode: argv["definition-question-mode"],
@@ -1680,6 +1694,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 							add: argv["definition-criterion-selections-add"],
 							remove: argv["definition-criterion-selections-remove"],
 						},
+						event_source: argv["definition-event-source"],
 						mode: argv["definition-mode"],
 						question: {
 							mode: argv["definition-question-mode"],

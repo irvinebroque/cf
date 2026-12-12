@@ -64,7 +64,7 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 		.option("granularity", {
 			type: "number",
 			description:
-				"Number of time-series buckets. Only used when view is 'calculations'. Omit to let the system auto-detect an appropriate granularity.",
+				"Time-series bucket size in milliseconds (minimum 1000ms, clamped to at most 2000 buckets for the requested timeframe). Omit to auto-detect (~60 buckets).",
 		})
 		.option("ignore-series", {
 			type: "boolean",
@@ -175,9 +175,10 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 		.option("view", {
 			type: "string",
 			description:
-				"Controls the shape of the response. 'events': individual log lines matching the query. 'calculations': aggregated metrics (count, avg, p99, etc.) with optional group-by breakdowns and time-series. 'invocations': events grouped by request ID. 'traces': distributed trace summaries. 'agents': agent-specific trace summaries.",
+				"Controls the shape of the response. 'events': individual log lines matching the query. 'calculations': aggregated metrics (count, avg, p99, etc.) with optional group-by breakdowns and time-series. 'invocations': events grouped by request ID. 'traces': distributed trace list (and optionally summaries when chart is true). 'trace-summaries': slowest distributed trace summaries for the scatter chart. 'agents': agent-specific trace summaries.",
 			choices: [
 				"traces",
+				"trace-summaries",
 				"events",
 				"calculations",
 				"invocations",

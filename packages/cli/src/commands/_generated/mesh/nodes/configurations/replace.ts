@@ -1,8 +1,8 @@
-import operation from "../../../_operations/mesh/nodes/configurations/update.js";
+import operation from "../../../_operations/mesh/nodes/configurations/replace.js";
 import type { CommonYargsOptions, InferArgs } from "#lib/cli-types.js";
 import type { ArgClassification } from "#lib/telemetry/index.js";
 /**
- * update command
+ * replace command
  * @generated from apis/overlays/mesh.ts
  */
 import type { Argv, CommandModule } from "yargs";
@@ -23,7 +23,7 @@ import { runWithTelemetry } from "#lib/telemetry/index.js";
 function builder(yargs: Argv<CommonYargsOptions>) {
 	return yargs
 		.usage(
-			"$0 mesh nodes configurations update <tunnel-id>\n\nAdds or updates the high-availability configuration for a Mesh node."
+			"$0 mesh nodes configurations replace <tunnel-id>\n\nAdds or updates the configuration for a Mesh node."
 		)
 		.positional("tunnel-id", {
 			type: "string",
@@ -52,6 +52,11 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 			choices: ["none", "disabled", "aws", "local"],
 		})
 		.coerce("ha-mode", (value) => resolveFileToken(value, "ha-mode", "text"))
+		.option("nat-mode", {
+			type: "boolean",
+			description:
+				"Whether source NAT is enabled. If omitted, the existing value is left unchanged.",
+		})
 		.option("dry-run", {
 			type: "boolean",
 			description: "Validate and show what would happen without executing",
@@ -73,15 +78,15 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 type Args = InferArgs<typeof builder>;
 
 const command: CommandModule<CommonYargsOptions, Args> = {
-	command: "update <tunnel-id>",
-	describe: "Update Mesh node HA configuration",
+	command: "replace <tunnel-id>",
+	describe: "Update Mesh node configuration",
 	builder,
 	handler: async (argv): Promise<void> =>
 		runWithTelemetry(
 			{
-				command: "mesh nodes configurations update",
+				command: "mesh nodes configurations replace",
 				classification: {
-					safeFlags: ["ha-mode", "dry-run"],
+					safeFlags: ["ha-mode", "nat-mode", "dry-run"],
 				} satisfies ArgClassification<Args>,
 			},
 			argv as Record<string, unknown>,
@@ -101,7 +106,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 					}
 					const __cfDryRunAccountId = await resolveAccountIdSilent();
 					await formatDryRun({
-						command: "cf mesh nodes configurations update",
+						command: "cf mesh nodes configurations replace",
 						local: argv.local,
 						persistTo: argv["persist-to"],
 						method: "PUT",
@@ -128,6 +133,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 											),
 										},
 										ha_mode: argv["ha-mode"],
+										nat_mode: argv["nat-mode"],
 									}),
 					});
 					return;
@@ -170,6 +176,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 						),
 					},
 					ha_mode: argv["ha-mode"],
+					nat_mode: argv["nat-mode"],
 				});
 				const result = await withProgress(`Updating`, async () =>
 					client.send(operation, {

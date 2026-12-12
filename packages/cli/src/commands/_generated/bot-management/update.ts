@@ -59,11 +59,6 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 		.coerce("ai-agents-openai-agent", (value) =>
 			resolveFileToken(value, "ai-agents-openai-agent", "text")
 		)
-		.option("ai-bots-migration-opt-out", {
-			type: "boolean",
-			description:
-				"Temporary migration flag tracking zones opted out of AI bots managed-rule updates.",
-		})
 		.option("ai-bots-protection", {
 			type: "string",
 			description: "Enable rule to block AI Scrapers and Crawlers.",
@@ -260,7 +255,6 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 						"ai-agents-instinct",
 						"ai-agents-muse",
 						"ai-agents-openai-agent",
-						"ai-bots-migration-opt-out",
 						"ai-bots-protection",
 						"ai-search",
 						"ai-training",
@@ -312,8 +306,6 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 											muse: argv["ai-agents-muse"],
 											openai_agent: argv["ai-agents-openai-agent"],
 										},
-										ai_bots_migration_opt_out:
-											argv["ai-bots-migration-opt-out"],
 										ai_bots_protection: argv["ai-bots-protection"],
 										ai_search: argv["ai-search"],
 										ai_training: argv["ai-training"],
@@ -402,7 +394,6 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 						muse: argv["ai-agents-muse"],
 						openai_agent: argv["ai-agents-openai-agent"],
 					},
-					ai_bots_migration_opt_out: argv["ai-bots-migration-opt-out"],
 					ai_bots_protection: argv["ai-bots-protection"],
 					ai_search: argv["ai-search"],
 					ai_training: argv["ai-training"],
