@@ -11,7 +11,7 @@ import {
 	getAccountId,
 	resolveAccountIdSilent,
 } from "#lib/auth.js";
-import { compactBody, parseBody } from "#lib/body-parser.js";
+import { compactBody, parseBody, parseObjectArray } from "#lib/body-parser.js";
 import { formatDryRun } from "#lib/dry-run.js";
 import { resolveFileToken } from "#lib/input-validation.js";
 import { LOCAL_ACCOUNT_ID } from "#lib/local.js";
@@ -23,12 +23,17 @@ import { runWithTelemetry } from "#lib/telemetry/index.js";
 function builder(yargs: Argv<CommonYargsOptions>) {
 	return yargs
 		.usage(
-			"$0 alerting destinations webhooks update <webhook-id>\n\nUpdate a webhook destination. Only `name` can be updated. `url` and `secret` are immutable; to change them, delete the webhook and create a new one."
+			"$0 alerting destinations webhooks update <webhook-id>\n\nUpdate a webhook destination. Only `name` and `headers` can be updated. `url` and `secret` are immutable; to change them, delete the webhook and create a new one."
 		)
 		.positional("webhook-id", {
 			type: "string",
 			description: "The unique identifier of a webhook",
 			demandOption: true,
+		})
+		.option("headers", {
+			type: "string",
+			description:
+				'Custom HTTP headers for a `generic` webhook. Omit to keep the current headers. A list replaces them. An empty list removes them all. A secret header sent without `value` keeps its stored value. Provide as a JSON array of objects or @path/to/file.json. Shape: [{"name": string, "secret"?: boolean, "value"?: string}]. ? marks optional keys.',
 		})
 		.option("name", {
 			type: "string",
@@ -87,6 +92,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 							argv.body !== undefined
 								? parseBody(argv.body)
 								: compactBody({
+										headers: parseObjectArray(argv["headers"], "headers"),
 										name: resolveFileToken(
 											argv["name"] as string | undefined,
 											"name",
@@ -118,6 +124,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 
 				// Assemble request body from individual flags
 				const bodyData = compactBody({
+					headers: parseObjectArray(argv["headers"], "headers"),
 					name: resolveFileToken(
 						argv["name"] as string | undefined,
 						"name",

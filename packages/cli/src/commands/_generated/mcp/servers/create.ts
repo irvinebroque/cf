@@ -42,6 +42,11 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 		.coerce("auth-type", (value) =>
 			resolveFileToken(value, "auth-type", "text")
 		)
+		.option("automatic-xaa-enabled", {
+			type: "boolean",
+			description:
+				"Compatibility field for xaa_mode. Both automatic and allow_unadvertised read as true. Writing this field alone selects automatic for true or off for false. Omit it on unrelated updates to preserve the current mode. New servers default to off.",
+		})
 		.option("client-secret", {
 			type: "string",
 			description:
@@ -63,7 +68,6 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 			type: "boolean",
 			description:
 				"When true, per-user authorization uses the shared Cloudflare callback URL as the 'redirect_uri' instead of the portal callback URL. The default is false. Set 'is_shared_oauth_callback_enabled' to true to enable the shared Cloudflare callback URL for this MCP server.",
-			default: false,
 		})
 		.option("name", {
 			type: "string",
@@ -85,6 +89,13 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 			description:
 				'Server-wide tool capability overrides. Provide as a JSON array of objects or @path/to/file.json. Shape: [{"name": string, "alias"?: string, "description"?: string, "enabled"?: boolean}]. ? marks optional keys.',
 		})
+		.option("xaa-mode", {
+			type: "string",
+			description:
+				"Per-server XAA preference for on-behalf connections. The automatic mode requires advertised support. The allow_unadvertised mode also permits attempts after successful discovery without the profile. Off skips attempts. Unknown discovery never enables a new attempt. Omit on create for off or on update to preserve the setting.",
+			choices: ["automatic", "allow_unadvertised", "off"],
+		})
+		.coerce("xaa-mode", (value) => resolveFileToken(value, "xaa-mode", "text"))
 		.option("dry-run", {
 			type: "boolean",
 			description: "Validate and show what would happen without executing",
@@ -109,8 +120,10 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 				classification: {
 					safeFlags: [
 						"auth-type",
+						"automatic-xaa-enabled",
 						"is-shared-oauth-callback-enabled",
 						"secure-web-gateway",
+						"xaa-mode",
 						"dry-run",
 					],
 				} satisfies ArgClassification<Args>,
@@ -167,6 +180,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 											"text"
 										),
 										auth_type: argv["auth-type"],
+										automatic_xaa_enabled: argv["automatic-xaa-enabled"],
 										client_secret: resolveFileToken(
 											argv["client-secret"] as string | undefined,
 											"client-secret",
@@ -203,6 +217,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 											argv["updated-tools"],
 											"updated-tools"
 										),
+										xaa_mode: argv["xaa-mode"],
 									}),
 						sensitiveBodyPaths: [["auth_credentials"], ["client_secret"]],
 					});
@@ -232,6 +247,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 						"text"
 					),
 					auth_type: argv["auth-type"],
+					automatic_xaa_enabled: argv["automatic-xaa-enabled"],
 					client_secret: resolveFileToken(
 						argv["client-secret"] as string | undefined,
 						"client-secret",
@@ -264,6 +280,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 						argv["updated-tools"],
 						"updated-tools"
 					),
+					xaa_mode: argv["xaa-mode"],
 				});
 				const result = await withProgress(`Creating`, async () =>
 					client.send(operation, { body: bodyData, account_id: accountId })

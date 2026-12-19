@@ -13,6 +13,7 @@ import {
 } from "#lib/auth.js";
 import { compactBody, parseBody } from "#lib/body-parser.js";
 import { formatDryRun } from "#lib/dry-run.js";
+import { resolveFileToken } from "#lib/input-validation.js";
 import { LOCAL_ACCOUNT_ID } from "#lib/local.js";
 import { formatOutput } from "#lib/output.js";
 import { withProgress } from "#lib/progress.js";
@@ -39,6 +40,11 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 			description:
 				"The permissions for Cloudflare managed registry credentials. Required for managed registries. Cloudflare ignores this value for external registries.",
 		})
+		.option("service", {
+			type: "string",
+			description:
+				"A name for the workload that uses Cloudflare managed registry credentials, so that its credentials can be revoked together. Must be a single DNS label of at most 63 lowercase letters, digits, and hyphens. The `cf-` prefix is reserved. For external registries, Cloudflare validates the value and then ignores it.",
+		})
 		.option("dry-run", {
 			type: "boolean",
 			description: "Validate and show what would happen without executing",
@@ -47,7 +53,7 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 		.option("body", {
 			type: "string",
 			description:
-				"Raw JSON request body (bypasses individual flags). Specifies the configuration for the image registry credential to create. Cloudflare requires both fields for managed registries. For external registries, Cloudflare ignores both fields, and the registry provider determines the returned credentials' permissions and lifetime.",
+				"Raw JSON request body (bypasses individual flags). Specifies the configuration for the image registry credential to create. Cloudflare requires \`permissions\` and \`expiration_minutes\` for managed registries. For external registries, Cloudflare ignores all fields, and the registry provider determines the returned credentials' permissions and lifetime.",
 		});
 }
 
@@ -83,6 +89,11 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 								: compactBody({
 										expiration_minutes: argv["expiration-minutes"],
 										permissions: argv["permissions"],
+										service: resolveFileToken(
+											argv["service"] as string | undefined,
+											"service",
+											"text"
+										),
 									}),
 					});
 					return;
@@ -110,6 +121,11 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 				const bodyData = compactBody({
 					expiration_minutes: argv["expiration-minutes"],
 					permissions: argv["permissions"],
+					service: resolveFileToken(
+						argv["service"] as string | undefined,
+						"service",
+						"text"
+					),
 				});
 				const result = await withProgress(`Creating`, async () =>
 					client.send(operation, {

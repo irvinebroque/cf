@@ -25,10 +25,15 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 		.usage(
 			"$0 cloudforce-one threat-intel events queries create\n\nSaves an event query under a unique `name`. `query_json` holds the query parameters as a JSON string."
 		)
+		.option("validate-only", {
+			type: "boolean",
+			description:
+				"Validate the request, including whether the saved view can have alerts, without saving anything. Returns the view as it would be saved (id 0 on create), or the same error the request would return. Does not check name uniqueness.",
+		})
 		.option("alert-enabled", {
 			type: "boolean",
 			description:
-				"Send an hourly notification when new events match this saved view. Receive it by adding the view to a Threat Events saved query notification policy.",
+				"Send an hourly notification when new events match this saved view. Receive it by adding the view to a Threat Events saved query notification policy. Turning it on, or changing query_json while it is on, returns 400 with a `saved_view_alert_*` reason when the view cannot alert: the plan does not include alerts, a filter is unsupported or invalid, or there are too many filter conditions. Turning it on also fails when the account is at its limit of saved views with alerts on. Only the first problem found is reported.",
 			default: false,
 		})
 		.option("alert-rollup-enabled", {
@@ -36,6 +41,11 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 			description:
 				"Deprecated and ignored: saved-query alerting and rules were removed.",
 			default: false,
+		})
+		.option("display-json", {
+			type: "string",
+			description:
+				'Opaque JSON object string owned by the dashboard, holding display settings for the saved view such as added charts. It is not part of the query and does not affect alerts. Example: {"version":1,"charts":["top:ATTACKER","time:ATTACKER:APT%2028"]}. At most 16 KB (16,384 bytes).',
 		})
 		.option("name", {
 			type: "string",
@@ -79,6 +89,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 				command: "cloudforce-one threat-intel events queries create",
 				classification: {
 					safeFlags: [
+						"validate-only",
 						"alert-enabled",
 						"alert-rollup-enabled",
 						"rule-enabled",
@@ -88,6 +99,9 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 			},
 			argv as Record<string, unknown>,
 			async () => {
+				const queryParams: Record<string, unknown> = {
+					dry_run: argv["validate-only"],
+				};
 				const resolveRequiredFields = async (): Promise<void> => {
 					if (argv["name"] === undefined) {
 						argv["name"] = await promptForRequiredField(
@@ -114,6 +128,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 						method: "POST",
 						url: `https://api.cloudflare.com/client/v4/accounts/${__cfDryRunAccountId ?? "<account-id>"}/cloudforce-one/events/queries/create`,
 						pathParams: {},
+						query: queryParams,
 						bodyKind: "json",
 						body:
 							argv.body !== undefined
@@ -121,6 +136,11 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 								: compactBody({
 										alert_enabled: argv["alert-enabled"],
 										alert_rollup_enabled: argv["alert-rollup-enabled"],
+										display_json: resolveFileToken(
+											argv["display-json"] as string | undefined,
+											"display-json",
+											"text"
+										),
 										name: resolveFileToken(
 											argv["name"] as string | undefined,
 											"name",
@@ -149,8 +169,17 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 
 				if (argv.body !== undefined) {
 					const bodyData = parsedBody;
+					const qs = new URLSearchParams(
+						Object.entries(queryParams)
+							.filter(([, v]) => v !== undefined)
+							.map(([k, v]) => [k, String(v)])
+					).toString();
 					const result = await withProgress(`Creating`, async () =>
-						client.send(operation, { body: bodyData, account_id: accountId })
+						client.send(operation, {
+							body: bodyData,
+							account_id: accountId,
+							...queryParams,
+						})
 					);
 					formatOutput(result, { successLabel: `Created` });
 					return;
@@ -161,6 +190,11 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 				const bodyData = compactBody({
 					alert_enabled: argv["alert-enabled"],
 					alert_rollup_enabled: argv["alert-rollup-enabled"],
+					display_json: resolveFileToken(
+						argv["display-json"] as string | undefined,
+						"display-json",
+						"text"
+					),
 					name: resolveFileToken(
 						argv["name"] as string | undefined,
 						"name",
@@ -178,8 +212,17 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 						"text"
 					),
 				});
+				const qs = new URLSearchParams(
+					Object.entries(queryParams)
+						.filter(([, v]) => v !== undefined)
+						.map(([k, v]) => [k, String(v)])
+				).toString();
 				const result = await withProgress(`Creating`, async () =>
-					client.send(operation, { body: bodyData, account_id: accountId })
+					client.send(operation, {
+						body: bodyData,
+						account_id: accountId,
+						...queryParams,
+					})
 				);
 				formatOutput(result, { successLabel: `Created` });
 			}
