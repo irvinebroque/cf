@@ -48,8 +48,10 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 		.option("name", { type: "string", description: "Name of the subscription" })
 		.option("source-type", {
 			type: "string",
-			description: "Type of source",
+			description:
+				"Variant descriptions:\n- `images`, `kv`, `r2`, `superSlurper`, `vectorize`, `workersAi.model`, `workersBuilds.worker`, `workers.script`, `workflows.workflow`: Type of source",
 			choices: [
+				"browserRun",
 				"images",
 				"kv",
 				"r2",
@@ -89,6 +91,26 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 			type: "string",
 			description: "Raw JSON request body (bypasses individual flags)",
 		})
+		.conflicts("source-model-name", [
+			"source-worker-name",
+			"source-script-tag",
+			"source-workflow-name",
+		])
+		.conflicts("source-worker-name", [
+			"source-model-name",
+			"source-script-tag",
+			"source-workflow-name",
+		])
+		.conflicts("source-script-tag", [
+			"source-model-name",
+			"source-worker-name",
+			"source-workflow-name",
+		])
+		.conflicts("source-workflow-name", [
+			"source-model-name",
+			"source-worker-name",
+			"source-script-tag",
+		])
 		.check((argv) => {
 			const groupSet = ["destination-queue-id", "destination-type"].some(
 				(k) => argv[k] !== undefined

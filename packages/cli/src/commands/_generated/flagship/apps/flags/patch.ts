@@ -22,7 +22,7 @@ import { runWithTelemetry } from "#lib/telemetry/index.js";
 function builder(yargs: Argv<CommonYargsOptions>) {
 	return yargs
 		.usage(
-			"$0 flagship apps flags patch <flag-key>\n\nApplies a partial update to lightweight flag fields: `enabled`, `description`, `metadata`, and `default_variation`. Only fields present in the request body are modified; omitted fields are preserved. `metadata: null` or an empty object clears metadata. `default_variation` must exist in the current `variations`. Structural changes to `variations` and `rules` use PUT. A changelog entry is appended when the flag content actually changes."
+			"$0 flagship apps flags patch <flag-key>\n\nApplies a partial update to lightweight flag fields: `enabled`, `public`, `description`, `metadata`, and `default_variation`. Only fields present in the request body are modified; omitted fields are preserved. `metadata: null` or an empty object clears metadata. `default_variation` must exist in the current `variations`. Structural changes to `variations` and `rules` use PUT. A changelog entry is appended when the flag content actually changes."
 		)
 		.positional("flag-key", {
 			type: "string",
@@ -54,6 +54,11 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 			description:
 				'Key-value metadata associated with the flag. `null` or an empty object clears existing metadata; omission semantics depend on the endpoint (PUT clears it, PATCH preserves it). Provide as a JSON object or @path/to/file.json. Shape: {"<key>": (boolean | string | number)}.',
 		})
+		.option("public", {
+			type: "boolean",
+			description:
+				"When true, anyone who knows the account, app, and flag key can evaluate this flag without credentials, including from a browser, on the `/public/evaluate` and `/public/ofrep` routes. The regular `/evaluate` routes still require auth. Only the evaluation result and flag metadata are exposed; rules stay private. Defaults to false; omission semantics depend on the endpoint (PUT makes the flag private, PATCH preserves it).",
+		})
 		.option("dry-run", {
 			type: "boolean",
 			description: "Validate and show what would happen without executing",
@@ -76,7 +81,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 			{
 				command: "flagship apps flags patch",
 				classification: {
-					safeFlags: ["enabled", "dry-run"],
+					safeFlags: ["enabled", "public", "dry-run"],
 				} satisfies ArgClassification<Args>,
 			},
 			argv as Record<string, unknown>,
@@ -111,6 +116,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 											),
 											enabled: argv["enabled"],
 											metadata: parseJsonMap(argv["metadata"], "metadata"),
+											public: argv["public"],
 										},
 										[["metadata"]]
 									),
@@ -152,6 +158,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 						),
 						enabled: argv["enabled"],
 						metadata: parseJsonMap(argv["metadata"], "metadata"),
+						public: argv["public"],
 					},
 					[["metadata"]]
 				);
