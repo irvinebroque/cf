@@ -11,7 +11,7 @@ import {
 	getAccountId,
 	resolveAccountIdSilent,
 } from "#lib/auth.js";
-import { compactBody, parseBody } from "#lib/body-parser.js";
+import { compactBody, parseBody, parseJsonMap } from "#lib/body-parser.js";
 import { formatDryRun } from "#lib/dry-run.js";
 import { resolveFileToken } from "#lib/input-validation.js";
 import { LOCAL_ACCOUNT_ID } from "#lib/local.js";
@@ -130,6 +130,11 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 			description:
 				"The (soft) maximum number of connections the Hyperdrive is allowed to make to the origin database.\n\nMaximum allowed: 20 for free tier accounts, 100 for paid tier accounts.\nIf not specified, defaults to 20 for free tier and 60 for paid tier.\nCertain Cloudflare-managed origins may be permitted a higher limit.\nContact Cloudflare if you need a higher limit.\n",
 		})
+		.option("startup-options", {
+			type: "string",
+			description:
+				'Session variables for connections to the origin database. PostgreSQL interprets values according to the setting\'s type, so string values do not need SQL quotes. For MySQL, wrap string literals in single quotes within the JSON string (for example, `"time_zone": "\'+00:00\'"`).\nDouble an embedded single quote in a MySQL string literal; a backslash is treated as literal data.\nKeys must not be empty. The combined size of all keys and values must not exceed 4 KiB, measured in UTF-8 bytes after JSON decoding.\nOmit to start with no options on create or to preserve existing options on replace or edit.\nA supplied object replaces the entire map; use `{}` to clear it. Null is not accepted for the map or its entries.\nEmpty maps are omitted from responses. Do not include credentials or secrets in this field.\nSuccessful requests that supply startup options can include advisory messages in the top-level `messages` array. Provide as a JSON object or @path/to/file.json. Shape: {"<key>": string}.',
+		})
 		.option("dry-run", {
 			type: "boolean",
 			description: "Validate and show what would happen without executing",
@@ -240,74 +245,81 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 						body:
 							argv.body !== undefined
 								? parseBody(argv.body)
-								: compactBody({
-										caching: {
-											disabled: argv["caching-disabled"],
-											max_age: argv["caching-max-age"],
-											stale_while_revalidate:
-												argv["caching-stale-while-revalidate"],
+								: compactBody(
+										{
+											caching: {
+												disabled: argv["caching-disabled"],
+												max_age: argv["caching-max-age"],
+												stale_while_revalidate:
+													argv["caching-stale-while-revalidate"],
+											},
+											mtls: {
+												ca_certificate_id: resolveFileToken(
+													argv["mtls-ca-certificate-id"] as string | undefined,
+													"mtls-ca-certificate-id",
+													"text"
+												),
+												mtls_certificate_id: resolveFileToken(
+													argv["mtls-certificate-id"] as string | undefined,
+													"mtls-certificate-id",
+													"text"
+												),
+												sslmode: argv["mtls-sslmode"],
+											},
+											name: resolveFileToken(
+												argv["name"] as string | undefined,
+												"name",
+												"text"
+											),
+											origin: {
+												database: resolveFileToken(
+													argv["origin-database"] as string | undefined,
+													"origin-database",
+													"text"
+												),
+												password: resolveFileToken(
+													argv["origin-password"] as string | undefined,
+													"origin-password",
+													"text"
+												),
+												scheme: argv["origin-scheme"],
+												user: resolveFileToken(
+													argv["origin-user"] as string | undefined,
+													"origin-user",
+													"text"
+												),
+												host: resolveFileToken(
+													argv["origin-host"] as string | undefined,
+													"origin-host",
+													"text"
+												),
+												port: argv["origin-port"],
+												access_client_id: resolveFileToken(
+													argv["origin-access-client-id"] as string | undefined,
+													"origin-access-client-id",
+													"text"
+												),
+												access_client_secret: resolveFileToken(
+													argv["origin-access-client-secret"] as
+														| string
+														| undefined,
+													"origin-access-client-secret",
+													"text"
+												),
+												service_id: resolveFileToken(
+													argv["origin-service-id"] as string | undefined,
+													"origin-service-id",
+													"text"
+												),
+											},
+											origin_connection_limit: argv["origin-connection-limit"],
+											startup_options: parseJsonMap(
+												argv["startup-options"],
+												"startup-options"
+											),
 										},
-										mtls: {
-											ca_certificate_id: resolveFileToken(
-												argv["mtls-ca-certificate-id"] as string | undefined,
-												"mtls-ca-certificate-id",
-												"text"
-											),
-											mtls_certificate_id: resolveFileToken(
-												argv["mtls-certificate-id"] as string | undefined,
-												"mtls-certificate-id",
-												"text"
-											),
-											sslmode: argv["mtls-sslmode"],
-										},
-										name: resolveFileToken(
-											argv["name"] as string | undefined,
-											"name",
-											"text"
-										),
-										origin: {
-											database: resolveFileToken(
-												argv["origin-database"] as string | undefined,
-												"origin-database",
-												"text"
-											),
-											password: resolveFileToken(
-												argv["origin-password"] as string | undefined,
-												"origin-password",
-												"text"
-											),
-											scheme: argv["origin-scheme"],
-											user: resolveFileToken(
-												argv["origin-user"] as string | undefined,
-												"origin-user",
-												"text"
-											),
-											host: resolveFileToken(
-												argv["origin-host"] as string | undefined,
-												"origin-host",
-												"text"
-											),
-											port: argv["origin-port"],
-											access_client_id: resolveFileToken(
-												argv["origin-access-client-id"] as string | undefined,
-												"origin-access-client-id",
-												"text"
-											),
-											access_client_secret: resolveFileToken(
-												argv["origin-access-client-secret"] as
-													| string
-													| undefined,
-												"origin-access-client-secret",
-												"text"
-											),
-											service_id: resolveFileToken(
-												argv["origin-service-id"] as string | undefined,
-												"origin-service-id",
-												"text"
-											),
-										},
-										origin_connection_limit: argv["origin-connection-limit"],
-									}),
+										[["startup_options"]]
+									),
 						sensitiveBodyPaths: [
 							["origin", "password"],
 							["origin", "access_client_secret"],
@@ -336,71 +348,78 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 				await resolveRequiredFields();
 
 				// Assemble request body from individual flags
-				const bodyData = compactBody({
-					caching: {
-						disabled: argv["caching-disabled"],
-						max_age: argv["caching-max-age"],
-						stale_while_revalidate: argv["caching-stale-while-revalidate"],
+				const bodyData = compactBody(
+					{
+						caching: {
+							disabled: argv["caching-disabled"],
+							max_age: argv["caching-max-age"],
+							stale_while_revalidate: argv["caching-stale-while-revalidate"],
+						},
+						mtls: {
+							ca_certificate_id: resolveFileToken(
+								argv["mtls-ca-certificate-id"] as string | undefined,
+								"mtls-ca-certificate-id",
+								"text"
+							),
+							mtls_certificate_id: resolveFileToken(
+								argv["mtls-certificate-id"] as string | undefined,
+								"mtls-certificate-id",
+								"text"
+							),
+							sslmode: argv["mtls-sslmode"],
+						},
+						name: resolveFileToken(
+							argv["name"] as string | undefined,
+							"name",
+							"text"
+						),
+						origin: {
+							database: resolveFileToken(
+								argv["origin-database"] as string | undefined,
+								"origin-database",
+								"text"
+							),
+							password: resolveFileToken(
+								argv["origin-password"] as string | undefined,
+								"origin-password",
+								"text"
+							),
+							scheme: argv["origin-scheme"],
+							user: resolveFileToken(
+								argv["origin-user"] as string | undefined,
+								"origin-user",
+								"text"
+							),
+							host: resolveFileToken(
+								argv["origin-host"] as string | undefined,
+								"origin-host",
+								"text"
+							),
+							port: argv["origin-port"],
+							access_client_id: resolveFileToken(
+								argv["origin-access-client-id"] as string | undefined,
+								"origin-access-client-id",
+								"text"
+							),
+							access_client_secret: resolveFileToken(
+								argv["origin-access-client-secret"] as string | undefined,
+								"origin-access-client-secret",
+								"text"
+							),
+							service_id: resolveFileToken(
+								argv["origin-service-id"] as string | undefined,
+								"origin-service-id",
+								"text"
+							),
+						},
+						origin_connection_limit: argv["origin-connection-limit"],
+						startup_options: parseJsonMap(
+							argv["startup-options"],
+							"startup-options"
+						),
 					},
-					mtls: {
-						ca_certificate_id: resolveFileToken(
-							argv["mtls-ca-certificate-id"] as string | undefined,
-							"mtls-ca-certificate-id",
-							"text"
-						),
-						mtls_certificate_id: resolveFileToken(
-							argv["mtls-certificate-id"] as string | undefined,
-							"mtls-certificate-id",
-							"text"
-						),
-						sslmode: argv["mtls-sslmode"],
-					},
-					name: resolveFileToken(
-						argv["name"] as string | undefined,
-						"name",
-						"text"
-					),
-					origin: {
-						database: resolveFileToken(
-							argv["origin-database"] as string | undefined,
-							"origin-database",
-							"text"
-						),
-						password: resolveFileToken(
-							argv["origin-password"] as string | undefined,
-							"origin-password",
-							"text"
-						),
-						scheme: argv["origin-scheme"],
-						user: resolveFileToken(
-							argv["origin-user"] as string | undefined,
-							"origin-user",
-							"text"
-						),
-						host: resolveFileToken(
-							argv["origin-host"] as string | undefined,
-							"origin-host",
-							"text"
-						),
-						port: argv["origin-port"],
-						access_client_id: resolveFileToken(
-							argv["origin-access-client-id"] as string | undefined,
-							"origin-access-client-id",
-							"text"
-						),
-						access_client_secret: resolveFileToken(
-							argv["origin-access-client-secret"] as string | undefined,
-							"origin-access-client-secret",
-							"text"
-						),
-						service_id: resolveFileToken(
-							argv["origin-service-id"] as string | undefined,
-							"origin-service-id",
-							"text"
-						),
-					},
-					origin_connection_limit: argv["origin-connection-limit"],
-				});
+					[["startup_options"]]
+				);
 				const result = await withProgress(`Updating`, async () =>
 					client.send(operation, {
 						body: bodyData,

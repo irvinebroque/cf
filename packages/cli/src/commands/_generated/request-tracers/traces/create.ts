@@ -274,6 +274,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 										},
 										[["body", "json"], ["cookies"], ["headers"]]
 									),
+						sensitiveBodyPaths: [["cookies"]],
 					});
 					return;
 				}

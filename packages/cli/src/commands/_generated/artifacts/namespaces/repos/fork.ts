@@ -17,6 +17,7 @@ import { resolveFileToken } from "#lib/input-validation.js";
 import { LOCAL_ACCOUNT_ID } from "#lib/local.js";
 import { formatOutput } from "#lib/output.js";
 import { withProgress } from "#lib/progress.js";
+import { promptForRequiredField } from "#lib/prompt.js";
 import { runWithTelemetry } from "#lib/telemetry/index.js";
 
 function builder(yargs: Argv<CommonYargsOptions>) {
@@ -42,6 +43,7 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 			type: "string",
 			description: "The description field",
 		})
+		.option("target-name", { type: "string", description: "The name field" })
 		.option("read-only", {
 			type: "boolean",
 			description: "The read_only field",
@@ -73,7 +75,18 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 			},
 			argv as Record<string, unknown>,
 			async () => {
+				const resolveRequiredFields = async (): Promise<void> => {
+					if (argv["target-name"] === undefined) {
+						argv["target-name"] = await promptForRequiredField(
+							"target-name",
+							"The name field"
+						);
+					}
+				};
 				if (argv.dryRun) {
+					if (argv.body === undefined) {
+						await resolveRequiredFields();
+					}
 					const __cfDryRunAccountId = await resolveAccountIdSilent();
 					await formatDryRun({
 						command: "cf artifacts namespaces repos fork",
@@ -94,6 +107,11 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 										description: resolveFileToken(
 											argv["description"] as string | undefined,
 											"description",
+											"text"
+										),
+										name: resolveFileToken(
+											argv["target-name"] as string | undefined,
+											"target-name",
 											"text"
 										),
 										read_only: argv["read-only"],
@@ -120,6 +138,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 					formatOutput(result, { successLabel: `Created` });
 					return;
 				}
+				await resolveRequiredFields();
 
 				// Assemble request body from individual flags
 				const bodyData = compactBody({
@@ -127,6 +146,11 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 					description: resolveFileToken(
 						argv["description"] as string | undefined,
 						"description",
+						"text"
+					),
+					name: resolveFileToken(
+						argv["target-name"] as string | undefined,
+						"target-name",
 						"text"
 					),
 					read_only: argv["read-only"],

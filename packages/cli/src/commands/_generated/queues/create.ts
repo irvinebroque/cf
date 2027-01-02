@@ -40,6 +40,11 @@ function builder(yargs: Argv<CommonYargsOptions>) {
 			description:
 				"Number of seconds to delay delivery of all messages to consumers.",
 		})
+		.option("settings-delivery-paused", {
+			type: "boolean",
+			description:
+				"Indicates if this queue will attempt delivery of messages to any attached consumers.",
+		})
 		.option("settings-message-retention-period", {
 			type: "number",
 			description:
@@ -67,7 +72,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 			{
 				command: "queues create",
 				classification: {
-					safeFlags: ["jurisdiction", "dry-run"],
+					safeFlags: ["jurisdiction", "settings-delivery-paused", "dry-run"],
 				} satisfies ArgClassification<Args>,
 			},
 			argv as Record<string, unknown>,
@@ -105,6 +110,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 										),
 										settings: {
 											delivery_delay: argv["settings-delivery-delay"],
+											delivery_paused: argv["settings-delivery-paused"],
 											message_retention_period:
 												argv["settings-message-retention-period"],
 										},
@@ -138,6 +144,7 @@ const command: CommandModule<CommonYargsOptions, Args> = {
 					),
 					settings: {
 						delivery_delay: argv["settings-delivery-delay"],
+						delivery_paused: argv["settings-delivery-paused"],
 						message_retention_period: argv["settings-message-retention-period"],
 					},
 				});
